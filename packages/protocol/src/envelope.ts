@@ -42,7 +42,7 @@
  */
 
 import { createHash } from "crypto";
-import { Wallet, verifyMessage } from "ethers";
+import { recoverPersonalSigner, signPersonalMessage } from "./eip191.js";
 import type { MemoryCommit } from "./types.js";
 
 // ── Domain separators ─────────────────────────────────────────────────────────
@@ -127,8 +127,7 @@ export async function signEventEnvelope(
   const fields = extractSigningFields(commit);
   fields.parent_event_ids = [...parentEventIds].sort();
   const digest = computeSigningDigest(fields);
-  const wallet = new Wallet(operatorKey.startsWith("0x") ? operatorKey : "0x" + operatorKey);
-  return wallet.signMessage(digest);
+  return signPersonalMessage(operatorKey, digest);
 }
 
 export interface VerifyResult {
@@ -164,7 +163,7 @@ export function verifyEventEnvelope(
     const fields = extractSigningFields(commit);
     fields.parent_event_ids = [...parentEventIds].sort();
     const digest = computeSigningDigest(fields);
-    recoveredSigner = verifyMessage(digest, commit.signature);
+    recoveredSigner = recoverPersonalSigner(digest, commit.signature);
   } catch (err) {
     return {
       valid: false,
@@ -203,7 +202,7 @@ export function recoverEnvelopeSigner(
     const fields = extractSigningFields(commit);
     fields.parent_event_ids = [...parentEventIds].sort();
     const digest = computeSigningDigest(fields);
-    return verifyMessage(digest, commit.signature);
+    return recoverPersonalSigner(digest, commit.signature);
   } catch {
     return null;
   }
@@ -275,7 +274,7 @@ function computeEventIdFromBase(base: Record<string, unknown>): string {
 /**
  * Get the raw 32-byte operator signing digest as a Buffer.
  * This is the exact value passed to Solidity's commitMemoryVerified as `eventDigest`.
- * Pass to wallet.signMessage(getBytes(digest)) for a Solidity-compatible EIP-191 signature.
+ * Pass to signPersonalMessage(key, digest) for a Solidity-compatible EIP-191 signature.
  */
 export function getOperatorSigningDigestBytes(
   commit: MemoryCommit,
@@ -289,7 +288,7 @@ export function getOperatorSigningDigestBytes(
 /**
  * Get the raw 32-byte agent signing digest as a Buffer.
  * This is the exact value passed to Solidity's commitMemoryVerified as `agentCommitDigest`.
- * Pass to wallet.signMessage(getBytes(digest)) for a Solidity-compatible EIP-191 signature.
+ * Pass to signPersonalMessage(key, digest) for a Solidity-compatible EIP-191 signature.
  */
 export function getAgentSigningDigestBytes(fields: AgentCanonicalSigningFields): Buffer {
   const sorted: AgentCanonicalSigningFields = {
@@ -339,8 +338,7 @@ export async function signAgentEvent(
     parent_event_ids: [...fields.parent_event_ids].sort(),
   };
   const digest = computeAgentSigningDigest(sortedFields);
-  const wallet = new Wallet(agentKey.startsWith("0x") ? agentKey : "0x" + agentKey);
-  return wallet.signMessage(digest);
+  return signPersonalMessage(agentKey, digest);
 }
 
 export interface AgentVerifyResult {
@@ -366,7 +364,7 @@ export function verifyAgentSignature(
       parent_event_ids: [...fields.parent_event_ids].sort(),
     };
     const digest = computeAgentSigningDigest(sortedFields);
-    const recovered = verifyMessage(digest, signature);
+    const recovered = recoverPersonalSigner(digest, signature);
     if (expectedSigner) {
       const valid = recovered.toLowerCase() === expectedSigner.toLowerCase();
       return {
@@ -434,8 +432,7 @@ export async function signAgentTeeEvent(
   agentKey: string
 ): Promise<string> {
   const digest = computeAgentTeeSigningDigest(fields);
-  const wallet = new Wallet(agentKey.startsWith("0x") ? agentKey : "0x" + agentKey);
-  return wallet.signMessage(digest);
+  return signPersonalMessage(agentKey, digest);
 }
 
 /**
@@ -449,7 +446,7 @@ export function verifyAgentTeeSignature(
 ): AgentVerifyResult {
   try {
     const digest    = computeAgentTeeSigningDigest(fields);
-    const recovered = verifyMessage(digest, signature);
+    const recovered = recoverPersonalSigner(digest, signature);
     if (expectedSigner) {
       const valid = recovered.toLowerCase() === expectedSigner.toLowerCase();
       return {
@@ -472,7 +469,7 @@ export function verifyAgentTeeSignature(
 
 /**
  * Get the raw 32-byte agent TEE signing digest as a Buffer.
- * Pass to wallet.signMessage(getBytes(digest)) for a Solidity-compatible EIP-191 signature.
+ * Pass to signPersonalMessage(key, digest) for a Solidity-compatible EIP-191 signature.
  */
 export function getAgentTeeSigningDigestBytes(fields: AgentTeeCanonicalSigningFields): Buffer {
   return Buffer.from(computeAgentTeeSigningDigest(fields));
