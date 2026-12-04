@@ -6,3 +6,4 @@ export * from "./merkle.js";
 export * from "./tee.js";
 export * from "./phaseTimer.js";
 export * from "./eventId.js";
+export * from "./eip191.js";
